@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FarmaDash — Painel de Movimentos</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0e1a;--surface:#111827;--surface2:#1a2235;--border:#1f2d45;
+  --accent:#6366f1;--accent2:#8b5cf6;--green:#10b981;--red:#ef4444;
+  --yellow:#f59e0b;--cyan:#06b6d4;--text:#e2e8f0;--muted:#64748b
+}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+header{background:linear-gradient(135deg,#1e1b4b,#0f172a);padding:20px 32px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:16px}
+header h1{font-size:1.6rem;font-weight:800;background:linear-gradient(90deg,#6366f1,#a78bfa,#06b6d4);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+header p{font-size:.85rem;color:var(--muted);margin-top:2px}
+.badge{background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:12px;padding:6px 14px;font-size:.75rem;font-weight:600;color:#fff;white-space:nowrap}
+.controls{display:flex;gap:12px;padding:16px 32px;background:var(--surface);border-bottom:1px solid var(--border);flex-wrap:wrap;align-items:center}
+.controls label{font-size:.8rem;color:var(--muted);font-weight:500}
+.controls select,.controls input{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:7px 12px;border-radius:8px;font-size:.85rem;font-family:inherit;cursor:pointer;transition:.2s}
+.controls select:hover,.controls input:hover{border-color:var(--accent)}
+.btn{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border:none;padding:8px 18px;border-radius:8px;font-size:.85rem;font-weight:600;cursor:pointer;transition:.2s;font-family:inherit}
+.btn:hover{opacity:.85;transform:translateY(-1px)}
+main{padding:24px 32px;display:grid;gap:20px}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;position:relative;overflow:hidden;transition:.3s}
+.kpi:hover{border-color:var(--accent);transform:translateY(-2px)}
+.kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:var(--kpi-color,var(--accent))}
+.kpi-icon{font-size:1.8rem;margin-bottom:10px}
+.kpi-val{font-size:1.6rem;font-weight:800;color:var(--text)}
+.kpi-label{font-size:.8rem;color:var(--muted);margin-top:4px;font-weight:500}
+.kpi-sub{font-size:.75rem;margin-top:6px;font-weight:600}
+.charts-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:20px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:22px}
+.card h2{font-size:.95rem;font-weight:700;margin-bottom:16px;color:var(--text);display:flex;align-items:center;gap:8px}
+.card h2 span{font-size:1.1rem}
+canvas{max-height:280px}
+.table-wrap{overflow-x:auto;border-radius:10px}
+table{width:100%;border-collapse:collapse;font-size:.82rem}
+th{background:var(--surface2);color:var(--muted);font-weight:600;padding:10px 14px;text-align:left;border-bottom:1px solid var(--border)}
+td{padding:9px 14px;border-bottom:1px solid var(--border);color:var(--text)}
+tr:hover td{background:var(--surface2)}
+.tag{display:inline-block;padding:3px 9px;border-radius:20px;font-size:.73rem;font-weight:600}
+.tag-venda{background:#10b98120;color:var(--green)}
+.tag-compra{background:#6366f120;color:var(--accent)}
+.tag-ctrl{background:#ef444420;color:var(--red)}
+.tag-sim{background:#f59e0b20;color:var(--yellow)}
+.tag-na{background:#64748b20;color:var(--muted)}
+.full{grid-column:1/-1}
+#loading{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:999;gap:16px}
+.spinner{width:50px;height:50px;border:4px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#loading p{color:var(--muted);font-size:.9rem}
+.summary-row{display:flex;gap:12px;flex-wrap:wrap}
+.summary-item{background:var(--surface2);border-radius:10px;padding:10px 16px;flex:1;min-width:140px;border:1px solid var(--border)}
+.summary-item .s-val{font-size:1.1rem;font-weight:700;color:var(--text)}
+.summary-item .s-lbl{font-size:.75rem;color:var(--muted);margin-top:2px}
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <p>Carregando dados da farmácia…</p>
+</div>
+
+<header>
+  <div style="font-size:2rem">💊</div>
+  <div>
+    <h1>FarmaDash</h1>
+    <p>Painel de Análise de Movimentos</p>
+  </div>
+  <div style="margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <span class="badge" id="total-badge">0 registros</span>
+    <span class="badge" style="background:linear-gradient(135deg,#10b981,#059669)" id="period-badge">2026</span>
+  </div>
+</header>
+
+<div class="controls">
+  <label>Período</label>
+  <select id="f-month">
+    <option value="">Todos os meses</option>
+    <option value="01">Janeiro</option><option value="02">Fevereiro</option>
+    <option value="03">Março</option><option value="04">Abril</option>
+  </select>
+  <label>Filial</label>
+  <select id="f-filial"><option value="">Todas</option></select>
+  <label>Categoria</label>
+  <select id="f-cat"><option value="">Todas</option></select>
+  <label>Tipo</label>
+  <select id="f-tipo"><option value="">Todos</option><option value="VENDA">Venda</option><option value="COMPRA">Compra</option></select>
+  <button class="btn" onclick="applyFilters()">🔍 Filtrar</button>
+  <button class="btn" style="background:linear-gradient(135deg,#475569,#334155)" onclick="resetFilters()">↺ Limpar</button>
+</div>
+
+<main>
+  <div class="kpi-grid">
+    <div class="kpi" style="--kpi-color:var(--green)">
+      <div class="kpi-icon">💰</div>
+      <div class="kpi-val" id="kpi-receita">R$ 0</div>
+      <div class="kpi-label">Receita Total (Vendas)</div>
+      <div class="kpi-sub" style="color:var(--green)" id="kpi-receita-qtd">0 transações</div>
+    </div>
+    <div class="kpi" style="--kpi-color:var(--red)">
+      <div class="kpi-icon">🛒</div>
+      <div class="kpi-val" id="kpi-custo">R$ 0</div>
+      <div class="kpi-label">Custo Total (Compras)</div>
+      <div class="kpi-sub" style="color:var(--red)" id="kpi-custo-qtd">0 transações</div>
+    </div>
+    <div class="kpi" style="--kpi-color:var(--cyan)">
+      <div class="kpi-icon">📊</div>
+      <div class="kpi-val" id="kpi-margem">R$ 0</div>
+      <div class="kpi-label">Margem Bruta</div>
+      <div class="kpi-sub" id="kpi-margem-pct">0%</div>
+    </div>
+    <div class="kpi" style="--kpi-color:var(--yellow)">
+      <div class="kpi-icon">📦</div>
+      <div class="kpi-val" id="kpi-itens">0</div>
+      <div class="kpi-label">Itens Vendidos</div>
+      <div class="kpi-sub" style="color:var(--yellow)" id="kpi-ticket">Ticket médio: R$ 0</div>
+    </div>
+    <div class="kpi" style="--kpi-color:#f97316">
+      <div class="kpi-icon">💊</div>
+      <div class="kpi-val" id="kpi-produtos">0</div>
+      <div class="kpi-label">Produtos Distintos</div>
+      <div class="kpi-sub" style="color:#f97316" id="kpi-cats">0 categorias</div>
+    </div>
+    <div class="kpi" style="--kpi-color:#a78bfa">
+      <div class="kpi-icon">🏪</div>
+      <div class="kpi-val" id="kpi-filiais">0</div>
+      <div class="kpi-label">Filiais Ativas</div>
+      <div class="kpi-sub" style="color:#a78bfa" id="kpi-top-filial">—</div>
+    </div>
+  </div>
+
+  <div class="charts-grid">
+    <div class="card">
+      <h2><span>📈</span> Receita vs Custo por Mês</h2>
+      <canvas id="chart-mensal"></canvas>
+    </div>
+    <div class="card">
+      <h2><span>🍩</span> Vendas por Categoria</h2>
+      <canvas id="chart-categoria"></canvas>
+    </div>
+    <div class="card">
+      <h2><span>💳</span> Formas de Pagamento</h2>
+      <canvas id="chart-pagamento"></canvas>
+    </div>
+    <div class="card">
+      <h2><span>🏪</span> Receita por Filial</h2>
+      <canvas id="chart-filial"></canvas>
+    </div>
+    <div class="card full">
+      <h2><span>🏆</span> Top 10 Produtos por Receita</h2>
+      <canvas id="chart-produtos" style="max-height:240px"></canvas>
+    </div>
+  </div>
+
+  <div class="card full">
+    <h2><span>📋</span> Últimas Transações</h2>
+    <div style="margin-bottom:14px">
+      <input id="search" type="text" placeholder="🔍 Buscar produto, cliente, filial…" style="width:100%;max-width:400px" oninput="renderTable()">
+    </div>
+    <div class="table-wrap">
+      <table id="main-table">
+        <thead>
+          <tr>
+            <th>Data</th><th>Tipo</th><th>Produto</th><th>Categoria</th>
+            <th>Cliente/Fornecedor</th><th>Filial</th><th>Qtd</th>
+            <th>Valor Total</th><th>Pagamento</th><th>Receita</th>
+          </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+    <div style="margin-top:10px;font-size:.8rem;color:var(--muted)" id="table-info"></div>
+  </div>
+</main>
+
+<script>
+const FMT = v => 'R$ ' + Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const FMT_N = v => Number(v).toLocaleString('pt-BR');
+
+let allData = [], filtered = [];
+let charts = {};
+
+const COLORS = ['#6366f1','#10b981','#f59e0b','#06b6d4','#ef4444','#8b5cf6','#f97316','#84cc16','#ec4899','#14b8a6'];
+
+async function loadCSV(){
+  try {
+    const r = await fetch('farmacia_movimentos.csv');
+    const text = await r.text();
+    const lines = text.trim().split('\n');
+    const headers = lines[0].split(',');
+    allData = lines.slice(1).map(line => {
+      // handle commas in quoted fields
+      const cols = [];
+      let cur = '', inQ = false;
+      for(let c of line){
+        if(c==='"') inQ=!inQ;
+        else if(c===',' && !inQ){cols.push(cur);cur='';}
+        else cur+=c;
+      }
+      cols.push(cur);
+      const obj = {};
+      headers.forEach((h,i)=> obj[h.trim()] = (cols[i]||'').trim());
+      obj.quantidade = parseFloat(obj.quantidade)||0;
+      obj.valor_unitario = parseFloat(obj.valor_unitario)||0;
+      obj.valor_total = parseFloat(obj.valor_total)||0;
+      obj.mes = obj.data ? obj.data.substring(0,7) : '';
+      obj.mesNum = obj.data ? obj.data.substring(5,7) : '';
+      return obj;
+    }).filter(r=>r.data);
+    return true;
+  } catch(e) {
+    console.error(e);
+    return false;
+  }
+}
+
+function populateFilters(){
+  const filials = [...new Set(allData.map(r=>r.filial))].sort();
+  const cats = [...new Set(allData.map(r=>r.categoria))].sort();
+  const fFilial = document.getElementById('f-filial');
+  const fCat = document.getElementById('f-cat');
+  filials.forEach(f=>{const o=document.createElement('option');o.value=f;o.textContent=f;fFilial.appendChild(o);});
+  cats.forEach(c=>{const o=document.createElement('option');o.value=c;o.textContent=c;fCat.appendChild(o);});
+}
+
+function applyFilters(){
+  const month = document.getElementById('f-month').value;
+  const filial = document.getElementById('f-filial').value;
+  const cat = document.getElementById('f-cat').value;
+  const tipo = document.getElementById('f-tipo').value;
+  filtered = allData.filter(r=>
+    (!month || r.mesNum===month) &&
+    (!filial || r.filial===filial) &&
+    (!cat || r.categoria===cat) &&
+    (!tipo || r.tipo_movimento===tipo)
+  );
+  updateDashboard();
+}
+
+function resetFilters(){
+  document.getElementById('f-month').value='';
+  document.getElementById('f-filial').value='';
+  document.getElementById('f-cat').value='';
+  document.getElementById('f-tipo').value='';
+  document.getElementById('search').value='';
+  filtered = [...allData];
+  updateDashboard();
+}
+
+function updateDashboard(){
+  document.getElementById('total-badge').textContent = filtered.length + ' registros';
+  updateKPIs();
+  updateCharts();
+  renderTable();
+}
+
+function updateKPIs(){
+  const vendas = filtered.filter(r=>r.tipo_movimento==='VENDA');
+  const compras = filtered.filter(r=>r.tipo_movimento==='COMPRA');
+  const receita = vendas.reduce((s,r)=>s+r.valor_total,0);
+  const custo = compras.reduce((s,r)=>s+r.valor_total,0);
+  const margem = receita - custo;
+  const itens = vendas.reduce((s,r)=>s+r.quantidade,0);
+  const ticket = vendas.length ? receita/vendas.length : 0;
+  const produtos = new Set(filtered.map(r=>r.produto)).size;
+  const cats = new Set(filtered.map(r=>r.categoria)).size;
+  const filialRec = {};
+  vendas.forEach(r=>{filialRec[r.filial]=(filialRec[r.filial]||0)+r.valor_total;});
+  const topFilial = Object.entries(filialRec).sort((a,b)=>b[1]-a[1])[0];
+
+  document.getElementById('kpi-receita').textContent = FMT(receita);
+  document.getElementById('kpi-receita-qtd').textContent = vendas.length + ' transações';
+  document.getElementById('kpi-custo').textContent = FMT(custo);
+  document.getElementById('kpi-custo-qtd').textContent = compras.length + ' transações';
+  document.getElementById('kpi-margem').textContent = FMT(margem);
+  const pct = receita ? (margem/receita*100).toFixed(1) : 0;
+  const el = document.getElementById('kpi-margem-pct');
+  el.textContent = pct + '% margem';
+  el.style.color = margem >= 0 ? 'var(--green)' : 'var(--red)';
+  document.getElementById('kpi-itens').textContent = FMT_N(itens);
+  document.getElementById('kpi-ticket').textContent = 'Ticket médio: ' + FMT(ticket);
+  document.getElementById('kpi-produtos').textContent = produtos;
+  document.getElementById('kpi-cats').textContent = cats + ' categorias';
+  document.getElementById('kpi-filiais').textContent = Object.keys(filialRec).length;
+  document.getElementById('kpi-top-filial').textContent = topFilial ? '🏆 ' + topFilial[0] : '—';
+}
+
+function makeChart(id, type, data, options={}){
+  if(charts[id]) charts[id].destroy();
+  const ctx = document.getElementById(id).getContext('2d');
+  charts[id] = new Chart(ctx, {type, data, options:{
+    responsive:true, maintainAspectRatio:true,
+    plugins:{legend:{labels:{color:'#94a3b8',font:{size:11}}}},
+    scales: type==='bar'||type==='line' ? {
+      x:{ticks:{color:'#64748b'},grid:{color:'#1f2d45'}},
+      y:{ticks:{color:'#64748b'},grid:{color:'#1f2d45'}}
+    } : undefined,
+    ...options
+  }});
+}
+
+function updateCharts(){
+  // Mensal
+  const meses = {};
+  filtered.forEach(r=>{
+    if(!meses[r.mes]) meses[r.mes]={rec:0,cus:0};
+    if(r.tipo_movimento==='VENDA') meses[r.mes].rec+=r.valor_total;
+    else meses[r.mes].cus+=r.valor_total;
+  });
+  const mesLabels = Object.keys(meses).sort();
+  makeChart('chart-mensal','bar',{
+    labels: mesLabels.map(m=>{const [y,mo]=m.split('-');return ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][+mo-1]+'/'+y.slice(2)}),
+    datasets:[
+      {label:'Receita',data:mesLabels.map(m=>meses[m].rec),backgroundColor:'#10b98180',borderColor:'#10b981',borderWidth:2,borderRadius:6},
+      {label:'Custo',data:mesLabels.map(m=>meses[m].cus),backgroundColor:'#ef444480',borderColor:'#ef4444',borderWidth:2,borderRadius:6}
+    ]
+  },{plugins:{legend:{labels:{color:'#94a3b8'}}}});
+
+  // Categoria
+  const catRec = {};
+  filtered.filter(r=>r.tipo_movimento==='VENDA').forEach(r=>{catRec[r.categoria]=(catRec[r.categoria]||0)+r.valor_total;});
+  const catEntries = Object.entries(catRec).sort((a,b)=>b[1]-a[1]);
+  makeChart('chart-categoria','doughnut',{
+    labels:catEntries.map(e=>e[0]),
+    datasets:[{data:catEntries.map(e=>e[1]),backgroundColor:COLORS,borderColor:'#111827',borderWidth:2}]
+  },{plugins:{legend:{position:'right',labels:{color:'#94a3b8',font:{size:10}}}}});
+
+  // Pagamento
+  const pagRec = {};
+  filtered.filter(r=>r.tipo_movimento==='VENDA').forEach(r=>{pagRec[r.forma_pagamento]=(pagRec[r.forma_pagamento]||0)+r.valor_total;});
+  const pagEntries = Object.entries(pagRec).sort((a,b)=>b[1]-a[1]);
+  makeChart('chart-pagamento','pie',{
+    labels:pagEntries.map(e=>e[0]),
+    datasets:[{data:pagEntries.map(e=>e[1]),backgroundColor:COLORS.slice(2),borderColor:'#111827',borderWidth:2}]
+  },{plugins:{legend:{position:'right',labels:{color:'#94a3b8',font:{size:10}}}}});
+
+  // Filial
+  const filRec = {};
+  filtered.filter(r=>r.tipo_movimento==='VENDA').forEach(r=>{filRec[r.filial]=(filRec[r.filial]||0)+r.valor_total;});
+  const filEntries = Object.entries(filRec).sort((a,b)=>b[1]-a[1]);
+  makeChart('chart-filial','bar',{
+    labels:filEntries.map(e=>e[0]),
+    datasets:[{label:'Receita',data:filEntries.map(e=>e[1]),backgroundColor:COLORS.map(c=>c+'cc'),borderColor:COLORS,borderWidth:2,borderRadius:8}]
+  },{indexAxis:'y',plugins:{legend:{display:false}}});
+
+  // Top produtos
+  const prodRec = {};
+  filtered.filter(r=>r.tipo_movimento==='VENDA').forEach(r=>{prodRec[r.produto]=(prodRec[r.produto]||0)+r.valor_total;});
+  const prodEntries = Object.entries(prodRec).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  makeChart('chart-produtos','bar',{
+    labels:prodEntries.map(e=>e[0]),
+    datasets:[{label:'Receita',data:prodEntries.map(e=>e[1]),backgroundColor:COLORS.map(c=>c+'bb'),borderColor:COLORS,borderWidth:2,borderRadius:6}]
+  },{plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#64748b',maxRotation:30}},y:{ticks:{color:'#64748b'}}}});
+}
+
+function renderTable(){
+  const q = (document.getElementById('search').value||'').toLowerCase();
+  const rows = filtered.filter(r=>
+    !q || r.produto.toLowerCase().includes(q) ||
+    (r.cliente||'').toLowerCase().includes(q) ||
+    (r.fornecedor||'').toLowerCase().includes(q) ||
+    r.filial.toLowerCase().includes(q) ||
+    r.categoria.toLowerCase().includes(q)
+  ).slice(0,200);
+
+  const tbody = document.getElementById('table-body');
+  tbody.innerHTML = rows.map(r=>{
+    const tipo = r.tipo_movimento==='VENDA'
+      ? '<span class="tag tag-venda">VENDA</span>'
+      : '<span class="tag tag-compra">COMPRA</span>';
+    const parte = r.tipo_movimento==='VENDA' ? r.cliente||'—' : r.fornecedor||'—';
+    let rec = '';
+    if(r.status_receita==='Receita controlada') rec='<span class="tag tag-ctrl">Controlada</span>';
+    else if(r.status_receita==='Receita simples') rec='<span class="tag tag-sim">Simples</span>';
+    else rec='<span class="tag tag-na">N/A</span>';
+    return `<tr>
+      <td>${r.data}</td><td>${tipo}</td>
+      <td><strong>${r.produto}</strong></td>
+      <td>${r.categoria}</td>
+      <td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${parte}">${parte}</td>
+      <td>${r.filial}</td>
+      <td>${FMT_N(r.quantidade)}</td>
+      <td><strong>${FMT(r.valor_total)}</strong></td>
+      <td>${r.forma_pagamento||'—'}</td>
+      <td>${rec}</td>
+    </tr>`;
+  }).join('');
+  document.getElementById('table-info').textContent =
+    `Exibindo ${rows.length} de ${filtered.length} registros ${q?'(filtrado por "'+q+'")'  :''}`;
+}
+
+async function init(){
+  const ok = await loadCSV();
+  if(!ok){
+    document.getElementById('loading').innerHTML='<p style="color:var(--red)">Erro ao carregar CSV. Abra o arquivo index.html pelo mesmo diretório do CSV.</p>';
+    return;
+  }
+  filtered = [...allData];
+  populateFilters();
+  updateDashboard();
+  document.getElementById('loading').style.display='none';
+}
+
+init();
+</script>
+</body>
+</html>
